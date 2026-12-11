@@ -362,6 +362,8 @@ The workspace has three crates under `crates/`:
 | `ap_mcp_mavlink` | The MAVLink backend |
 | `ap_mcp` | The tools, the MCP server and the executable |
 
+To add a tool, see [docs/adding-tools.md](docs/adding-tools.md).
+
 CI runs these, so run them before pushing:
 
 ```
