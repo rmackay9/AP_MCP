@@ -9,12 +9,7 @@ use schemars::JsonSchema;
 use serde::Deserialize;
 use serde_json::json;
 
-use super::common::{invalid_args, to_data};
-
-/// Arguments for the skills that take none.
-#[derive(Debug, Deserialize, JsonSchema)]
-#[serde(deny_unknown_fields)]
-pub struct NoArgs {}
+use super::common::{NoArgs, invalid_args, to_data};
 
 unit_skill! {
     /// Lists every vehicle heard on any connection.
@@ -52,6 +47,7 @@ impl Skill for ListVehicles {
         Ok(SkillOutput {
             summary,
             data: json!({ "vehicles": to_data(Self::NAME, &vehicles)? }),
+            images: Vec::new(),
         })
     }
 }
@@ -96,6 +92,7 @@ impl Skill for ListLinks {
         Ok(SkillOutput {
             summary,
             data: json!({ "links": to_data(Self::NAME, &links)? }),
+            images: Vec::new(),
         })
     }
 }
@@ -144,6 +141,7 @@ impl Skill for ListSerialPorts {
         Ok(SkillOutput {
             summary: format!("{} serial port(s) found", ports.len()),
             data: json!({ "ports": ports }),
+            images: Vec::new(),
         })
     }
 }
@@ -188,6 +186,7 @@ impl Skill for Connect {
                 link.id
             ),
             data: json!({ "link": to_data(Self::NAME, &link)? }),
+            images: Vec::new(),
         })
     }
 }
@@ -228,6 +227,7 @@ impl Skill for Disconnect {
         Ok(SkillOutput {
             summary: format!("Closed link {}", args.link_id),
             data: json!({ "link_id": args.link_id }),
+            images: Vec::new(),
         })
     }
 }

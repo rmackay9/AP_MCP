@@ -75,6 +75,7 @@ impl Skill for GetHealthSummary {
                 "gps": to_data(Self::NAME, &state.gps)?,
                 "battery": to_data(Self::NAME, &state.battery)?,
             }),
+            images: Vec::new(),
         })
     }
 }
@@ -227,6 +228,7 @@ impl Skill for WaitUntil {
                 "waited_s": waited_s,
                 "state": to_data(Self::NAME, &state)?,
             }),
+            images: Vec::new(),
         })
     }
 }

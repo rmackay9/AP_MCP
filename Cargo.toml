@@ -15,7 +15,10 @@ anyhow = "1"
 ap_mcp_core = { path = "crates/ap_mcp_core" }
 ap_mcp_mavlink = { path = "crates/ap_mcp_mavlink" }
 async-trait = "0.1"
+futures = { version = "0.3", default-features = false, features = ["std"] }
+base64 = "0.23"
 clap = { version = "4", features = ["derive", "env"] }
+image = { version = "0.25", default-features = false, features = ["jpeg"] }
 mavlink = { version = "0.21", default-features = false, features = [
     "std",
     "tokio",
@@ -25,6 +28,9 @@ mavlink = { version = "0.21", default-features = false, features = [
     "dialect-ardupilotmega",
 ] }
 num-traits = "0.2"
+openh264 = "0.9"
+percent-encoding = "2"
+retina = "0.4"
 rmcp = { version = "3.12", default-features = false, features = ["server", "transport-io"] }
 schemars = "1"
 serde = { version = "1", features = ["derive"] }
@@ -32,6 +38,7 @@ roxmltree = "0.20"
 serde_json = "1"
 serialport = { version = "4", default-features = false }
 thiserror = "2"
+url = "2"
 tokio = { version = "1", features = ["macros", "rt-multi-thread", "sync", "time"] }
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }

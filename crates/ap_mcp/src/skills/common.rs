@@ -29,6 +29,11 @@ pub(crate) const AUTO: &str = "AUTO";
 /// Metres in one degree of latitude.
 const METRES_PER_DEGREE: f64 = 111_319.5;
 
+/// Arguments for the skills that take none.
+#[derive(Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct NoArgs {}
+
 /// Arguments for the skills that only need to know which vehicle.
 #[derive(Debug, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
@@ -163,6 +168,7 @@ pub(crate) fn outcome(
     Ok(SkillOutput {
         summary: format!("{headline}. Now: {}", state_summary(state)),
         data: json!({ "state": to_data(tool, state)? }),
+        images: Vec::new(),
     })
 }
 
@@ -310,6 +316,7 @@ pub(crate) mod testing {
             backend: Arc::new(backend.clone()),
             safety,
             motion_wait: Duration::ZERO,
+            camera: None,
         };
         builtin_registry(Arc::new(docs))
             .unwrap()
@@ -384,6 +391,7 @@ mod tests {
             backend: Arc::new(FakeBackend::new()),
             safety: flight(),
             motion_wait: Duration::ZERO,
+            camera: None,
         };
         let mut state = FakeBackend::default_state();
         state.home = Some(HomePosition {
