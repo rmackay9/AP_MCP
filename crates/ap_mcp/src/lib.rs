@@ -1,5 +1,6 @@
 //! ArduPilot MCP server: lets an MCP host read from, fly and configure ArduPilot vehicles.
 
+pub mod camera;
 pub mod cli;
 pub mod param_docs;
 pub mod prompts;

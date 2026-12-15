@@ -12,6 +12,7 @@ macro_rules! unit_skill {
     };
 }
 
+mod camera;
 mod common;
 mod flight;
 mod info;
@@ -19,11 +20,13 @@ mod links;
 mod mission;
 mod monitor;
 mod params;
+mod picture;
 
 use std::sync::Arc;
 
 use ap_mcp_core::{RegistryError, SkillRegistry};
 
+pub use camera::GetCameraImage;
 pub use flight::{
     Arm, ArmAndTakeoff, Disarm, ForceArm, ForceDisarm, Goto, Hold, Land, MoveRelative,
     MoveVelocity, ReturnToLaunch, SetMode, SetSpeed, SetYaw, StartMission, Takeoff,
@@ -43,6 +46,7 @@ pub fn builtin_registry(docs: Arc<ParamDocs>) -> Result<SkillRegistry, RegistryE
     registry.register(GetStatusMessages)?;
     registry.register(GetHealthSummary)?;
     registry.register(WaitUntil)?;
+    registry.register(GetCameraImage)?;
     registry.register(GetParameter {
         docs: Arc::clone(&docs),
     })?;
@@ -97,6 +101,7 @@ mod tests {
         Capability::Links,
         Capability::Command,
         Capability::Mission,
+        Capability::Camera,
     ];
 
     fn registry() -> SkillRegistry {
@@ -113,6 +118,7 @@ mod tests {
             vec![
                 "connect",
                 "disconnect",
+                "get_camera_image",
                 "get_health_summary",
                 "get_mission",
                 "get_parameter",
@@ -133,7 +139,7 @@ mod tests {
     fn the_flight_profile_adds_the_tools_that_fly_and_configure() {
         let registry = registry();
         let tools = registry.tools(Profile::Flight, ALL);
-        assert_eq!(tools.len(), 33);
+        assert_eq!(tools.len(), 34);
         let of_class = |class: SafetyClass| -> Vec<&str> {
             tools
                 .iter()
@@ -169,7 +175,9 @@ mod tests {
         for tool in registry.tools(Profile::Flight, ALL) {
             let empty = serde_json::Value::Null;
             let properties = tool.input_schema.get("properties").unwrap_or(&empty);
-            if tool.info.capability != Capability::Links && tool.info.name != "list_vehicles" {
+            // The links and the camera belong to the server, not to one vehicle.
+            let of_the_server = [Capability::Links, Capability::Camera];
+            if !of_the_server.contains(&tool.info.capability) && tool.info.name != "list_vehicles" {
                 assert!(
                     properties.get(ap_mcp_core::SYSTEM_ID_ARG).is_some(),
                     "{} has no system_id",

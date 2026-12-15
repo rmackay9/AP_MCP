@@ -3,6 +3,7 @@
 use std::sync::Arc;
 
 use anyhow::Context;
+use ap_mcp::camera::CameraSpec;
 use ap_mcp::cli::Cli;
 use ap_mcp::param_docs::ParamDocs;
 use ap_mcp::server::ApMcpServer;
@@ -35,6 +36,10 @@ async fn main() -> anyhow::Result<()> {
              HOME_POSITION arriving on this link"
         );
     }
+    let camera = cli
+        .camera
+        .as_ref()
+        .map_err(|why| anyhow::anyhow!("invalid --camera: {why}"))?;
     let backend = MavlinkBackend::spawn(options).context("starting the MAVLink link")?;
     let docs = Arc::new(ParamDocs::new(cli.doc_source()));
     let registry = builtin_registry(docs).context("building the skill registry")?;
@@ -42,9 +47,13 @@ async fn main() -> anyhow::Result<()> {
         backend: Arc::new(backend),
         safety: cli.safety(),
         motion_wait: cli.motion_wait(),
+        camera: camera.as_ref().map(CameraSpec::open),
     };
     let server = ApMcpServer::new(registry, ctx);
 
+    if let Some(camera) = camera {
+        tracing::info!("camera: {camera:?}");
+    }
     tracing::info!(
         "ap_mcp {} serving on stdio in the {:?} profile",
         env!("CARGO_PKG_VERSION"),

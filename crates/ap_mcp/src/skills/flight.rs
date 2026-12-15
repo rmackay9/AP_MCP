@@ -1715,6 +1715,7 @@ mod tests {
             backend: std::sync::Arc::new(FakeBackend::new()),
             safety,
             motion_wait: std::time::Duration::ZERO,
+            camera: None,
         };
         let limited_ctx = make_ctx(flight());
         let uncapped_ctx = make_ctx(Safety::default());
@@ -1749,6 +1750,7 @@ mod tests {
             backend: std::sync::Arc::new(FakeBackend::new()),
             safety,
             motion_wait: std::time::Duration::ZERO,
+            camera: None,
         };
         let limited_ctx = make_ctx(flight());
         let uncapped_ctx = make_ctx(Safety::default());

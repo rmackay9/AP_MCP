@@ -50,6 +50,7 @@ async fn connect_with(backend: FakeBackend, safety: Safety) -> RunningService<Ro
         backend: Arc::new(backend),
         safety,
         motion_wait: Duration::ZERO,
+        camera: None,
     };
     let docs = Arc::new(ParamDocs::new(DocSource::Off));
     let server = ApMcpServer::new(builtin_registry(docs).unwrap(), ctx);

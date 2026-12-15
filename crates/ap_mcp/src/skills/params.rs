@@ -149,6 +149,7 @@ impl Skill for ListParameters {
                 "total": total,
                 "truncated": truncated,
             }),
+            images: Vec::new(),
         })
     }
 }
@@ -272,6 +273,7 @@ impl Skill for SearchParameters {
         Ok(SkillOutput {
             summary,
             data: json!({ "results": results, "documentation": documentation }),
+            images: Vec::new(),
         })
     }
 }
@@ -382,6 +384,7 @@ impl Skill for SetParameter {
                 "reboot_required": reboot_required,
                 "documented": doc.is_some(),
             }),
+            images: Vec::new(),
         })
     }
 }

@@ -59,6 +59,7 @@ impl Skill for GetVehicleState {
         Ok(SkillOutput {
             summary: state_summary(&state),
             data: to_data(Self::NAME, &state)?,
+            images: Vec::new(),
         })
     }
 }
@@ -111,6 +112,7 @@ impl Skill for GetStatusMessages {
         Ok(SkillOutput {
             summary: status_summary(&messages),
             data: json!({ "messages": to_data(Self::NAME, &messages)? }),
+            images: Vec::new(),
         })
     }
 }
@@ -179,6 +181,7 @@ impl Skill for GetParameter {
         Ok(SkillOutput {
             summary: format!("{name} = {value}"),
             data: json!({ "name": name, "value": value }),
+            images: Vec::new(),
         })
     }
 }
