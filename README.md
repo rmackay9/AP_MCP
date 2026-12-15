@@ -21,6 +21,7 @@ It is one executable with no runtime to install, for Windows, macOS and Linux.
 - [Quick start](#quick-start)
 - [Install](#install)
 - [Connect to a vehicle](#connect-to-a-vehicle)
+- [Connect a camera](#connect-a-camera)
 - [Add it to your assistant](#add-it-to-your-assistant)
 - [What it can do](#what-it-can-do)
 - [Options](#options)
@@ -101,8 +102,28 @@ address listens on.
 MAVLink from it: press Ctrl-F, choose "MAVLink", select "UDP Client" and send to
 `127.0.0.1:14550`. Then use the default address.
 
-**No vehicle yet?** The server starts anyway. Until a vehicle is heard, every tool answers with
-the address it is waiting on, or why that address could not be opened.
+**No vehicle yet?** The server starts anyway. Until a vehicle is heard, every vehicle tool
+answers with the address it is waiting on, or why that address could not be opened.
+
+## Connect a camera
+
+A camera is optional. Give the server the camera's RTSP address with `--camera` or the
+`AP_MCP_CAMERA` environment variable, and it offers `get_camera_image`.
+
+| Camera | Address |
+|---|---|
+| A camera or video server on the network | `rtsp://192.168.144.25:8554/main.264` |
+| The same, with a login | `rtsp://user:password@192.168.144.25:8554/main.264` |
+| A stream on this computer | `rtsp://127.0.0.1:8554/cam` |
+
+The address is the one the camera's manual gives for VLC or a ground station. The port may be
+left out when it is RTSP's own, 554. A character in the password that would end it, such as `@`
+or `:`, is written as `%40` or `%3A`. The login is never logged or shown to the assistant.
+
+Only H.264 video is read. The video is asked for inside the RTSP connection, and over UDP when
+the camera refuses that. The stream is played all the time the server runs, so that a picture
+is ready when asked for, and it is opened again whenever it drops. The camera works without a
+vehicle.
 
 ## Add it to your assistant
 
@@ -172,9 +193,10 @@ that can only reach a server over the network are not supported yet.
 
 ## What it can do
 
-The server offers 33 tools. Every tool takes an optional `system_id`, needed only when more than
-one vehicle is connected. Tools that change the vehicle report the state measured afterwards,
-and movement tools wait for the vehicle to arrive.
+The server offers 33 tools, and `get_camera_image` as well when it has a camera. Every vehicle
+tool takes an optional `system_id`, needed only when more than one vehicle is connected.
+Tools that change the vehicle report the state measured afterwards, and movement tools wait for
+the vehicle to arrive.
 
 **Look**
 
@@ -184,6 +206,7 @@ and movement tools wait for the vehicle to arrive.
 | `get_health_summary` | Pre-arm result, faulty sensors, failsafe, GPS fix and recent warnings in one call |
 | `get_status_messages` | The vehicle's recent text messages, such as pre-arm failures |
 | `wait_until` | Wait for the vehicle to be armed or disarmed, flying or landed, in a mode or at a height |
+| `get_camera_image` | The newest camera frame as a picture the assistant can look at and describe. Needs a camera |
 
 **Fly**
 
@@ -283,6 +306,7 @@ Run `ap_mcp --help` for the full text. In a host's config, each goes in `args`.
 | `--telemetry-hz <hz>` | 4 | Rate for telemetry the vehicle is not already sending; 0 requests none |
 | `--param-docs <file>` | download | Use your own `apm.pdef.json` or `apm.pdef.xml` |
 | `--no-param-docs` | off | Download no parameter documentation |
+| `--camera <address>` | none | RTSP address of a camera. Also `AP_MCP_CAMERA` |
 | `--log-level <level>` | `info` | Log detail, written to standard error |
 
 ## Safety
