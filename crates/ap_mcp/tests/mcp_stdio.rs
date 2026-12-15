@@ -10,7 +10,9 @@ use std::time::Duration;
 use ap_mcp::param_docs::{DocSource, ParamDocs};
 use ap_mcp::server::{ApMcpServer, instructions};
 use ap_mcp::skills::builtin_registry;
-use ap_mcp_core::{FakeBackend, Limits, Profile, Safety, SkillContext};
+use ap_mcp_core::{FakeBackend, FakeCamera, FrameSource, Limits, Profile, Safety, SkillContext};
+use base64::Engine;
+use base64::engine::general_purpose::STANDARD as BASE64;
 use rmcp::model::{CallToolRequestParams, CallToolResult};
 use rmcp::service::{RoleClient, RunningService};
 use rmcp::{ServiceError, ServiceExt};
@@ -45,11 +47,25 @@ fn flight() -> Safety {
 }
 
 async fn connect_with(backend: FakeBackend, safety: Safety) -> RunningService<RoleClient, ()> {
+    serve(backend, safety, None).await
+}
+
+async fn connect_with_camera() -> RunningService<RoleClient, ()> {
+    let camera: Arc<dyn FrameSource> = Arc::new(FakeCamera::new());
+    serve(FakeBackend::new(), readonly(), Some(camera)).await
+}
+
+async fn serve(
+    backend: FakeBackend,
+    safety: Safety,
+    camera: Option<Arc<dyn FrameSource>>,
+) -> RunningService<RoleClient, ()> {
     let (server_end, client_end) = tokio::io::duplex(PIPE_BYTES);
     let ctx = SkillContext {
         backend: Arc::new(backend),
         safety,
         motion_wait: Duration::ZERO,
+        camera,
     };
     let docs = Arc::new(ParamDocs::new(DocSource::Off));
     let server = ApMcpServer::new(builtin_registry(docs).unwrap(), ctx);
@@ -246,6 +262,51 @@ async fn every_successful_tool_returns_a_summary_and_a_structured_object() {
         status.structured_content.unwrap()["messages"][0]["severity"],
         4
     );
+}
+
+#[tokio::test]
+async fn the_camera_tool_is_offered_only_by_a_server_that_has_a_camera() {
+    let without = connect(FakeBackend::new()).await;
+    let tools = without.list_all_tools().await.unwrap();
+    assert!(tools.iter().all(|tool| tool.name != "get_camera_image"));
+    let refused = call(&without, "get_camera_image", json!({})).await.unwrap();
+    assert_eq!(refused.is_error, Some(true));
+    assert!(
+        text(&refused).contains("has no camera"),
+        "{}",
+        text(&refused)
+    );
+
+    let with = connect_with_camera().await;
+    let tools = with.list_all_tools().await.unwrap();
+    assert_eq!(tools.len(), 14);
+    let tool = tools.iter().find(|tool| tool.name == "get_camera_image");
+    let annotations = tool.unwrap().annotations.as_ref().unwrap();
+    assert_eq!(annotations.read_only_hint, Some(true));
+}
+
+#[tokio::test]
+async fn a_client_is_sent_the_camera_frame_as_an_image_it_can_decode() {
+    let client = connect_with_camera().await;
+    let result = call(&client, "get_camera_image", json!({})).await.unwrap();
+    assert_ne!(result.is_error, Some(true), "{}", text(&result));
+
+    let images: Vec<_> = result.content.iter().filter_map(|c| c.as_image()).collect();
+    assert_eq!(images.len(), 1);
+    assert_eq!(images[0].mime_type, "image/jpeg");
+    let jpeg = BASE64.decode(&images[0].data).unwrap();
+    let picture = image::load_from_memory(&jpeg).unwrap();
+    assert_eq!((picture.width(), picture.height()), (640, 480));
+
+    let blocks: Vec<_> = result.content.iter().filter_map(|c| c.as_text()).collect();
+    assert_eq!(blocks.len(), 2);
+    assert!(result.content[0].as_text().is_some());
+    assert!(blocks[0].text.contains("640 by 480"), "{}", blocks[0].text);
+    let data: Value = serde_json::from_str(&blocks[1].text).unwrap();
+    assert_eq!(data["width_px"], 640);
+    assert_eq!(data["sequence"], 0);
+    assert_eq!(data["summary"], blocks[0].text);
+    assert_eq!(result.structured_content, None);
 }
 
 #[tokio::test]

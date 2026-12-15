@@ -12,7 +12,13 @@ anyhow = { workspace = true }
 ap_mcp_core = { workspace = true }
 ap_mcp_mavlink = { workspace = true }
 async-trait = { workspace = true }
+base64 = { workspace = true }
 clap = { workspace = true }
+futures = { workspace = true }
+image = { workspace = true }
+openh264 = { workspace = true }
+percent-encoding = { workspace = true }
+retina = { workspace = true }
 rmcp = { workspace = true }
 schemars = { workspace = true }
 serde = { workspace = true }
@@ -23,12 +29,13 @@ tokio = { workspace = true }
 tracing = { workspace = true }
 tracing-subscriber = { workspace = true }
 ureq = { workspace = true }
+url = { workspace = true }
 
 [dev-dependencies]
 ap_mcp_core = { workspace = true, features = ["test-util"] }
 mavlink = { workspace = true }
 rmcp = { workspace = true, features = ["client"] }
-tokio = { workspace = true, features = ["io-util"] }
+tokio = { workspace = true, features = ["io-util", "net", "test-util"] }
 
 [lints]
 workspace = true

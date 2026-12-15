@@ -52,6 +52,18 @@ pub enum BackendError {
     NoSuchVehicle(String),
 }
 
+/// Why a camera could not give a frame.
+#[derive(Debug, thiserror::Error)]
+pub enum CameraError {
+    /// The camera has no frame to give. The text says why.
+    #[error("the camera has no frame: {0}")]
+    Unavailable(String),
+
+    /// The camera gave something that is not a usable picture.
+    #[error("the camera gave a bad frame: {0}")]
+    BadFrame(String),
+}
+
 /// Why a skill could not be added to the registry.
 #[derive(Debug, thiserror::Error)]
 pub enum RegistryError {
@@ -92,4 +104,8 @@ pub enum SkillError {
     /// The backend failed.
     #[error(transparent)]
     Backend(#[from] BackendError),
+
+    /// The camera failed.
+    #[error(transparent)]
+    Camera(#[from] CameraError),
 }

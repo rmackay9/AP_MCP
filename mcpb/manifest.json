@@ -19,6 +19,9 @@
     "mcp_config": {
       "command": "${__dirname}/server/ap_mcp",
       "args": ["--connection", "${user_config.connection}"],
+      "env": {
+        "AP_MCP_CAMERA": "${user_config.camera}"
+      },
       "platform_overrides": {
         "win32": {
           "command": "${__dirname}/server/ap_mcp.exe"
@@ -33,6 +36,13 @@
       "description": "Where the vehicle is. SITL: tcpout:127.0.0.1:5762. Mission Planner forwarding or sim_vehicle.py: udpin:0.0.0.0:14550. USB or telemetry radio: serial:COM5:115200 on Windows, serial:/dev/ttyACM0:115200 on Linux.",
       "default": "udpin:0.0.0.0:14550",
       "required": true
+    },
+    "camera": {
+      "type": "string",
+      "title": "Camera (RTSP address)",
+      "description": "Optional. Where the vehicle's camera is, for example rtsp://192.168.144.25:8554/main.264, or rtsp://user:password@host:port/path for a camera with a login. H.264 video is read. Leave empty for no camera.",
+      "default": "",
+      "required": false
     }
   },
   "compatibility": {

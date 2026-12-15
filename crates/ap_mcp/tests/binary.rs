@@ -27,6 +27,7 @@ impl Server {
         command
             .arg("--no-param-docs")
             .env_remove("AP_MCP_CONNECTION")
+            .env_remove("AP_MCP_CAMERA")
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::null());
@@ -129,4 +130,45 @@ fn the_read_only_profile_hides_tools_that_change_the_vehicle() {
     let tools = listed["result"]["tools"].as_array().unwrap();
     assert!(tools.iter().all(|t| t["name"] != "arm"), "{tools:?}");
     assert!(tools.iter().any(|t| t["name"] == "get_vehicle_state"));
+}
+
+#[test]
+fn a_camera_address_that_is_refused_is_explained_without_its_password() {
+    let address = "rtsp://pilot:s3cret@host:bad/cam";
+    for from_the_environment in [false, true] {
+        let mut command = Command::new(env!("CARGO_BIN_EXE_ap_mcp"));
+        command
+            .arg("--no-param-docs")
+            .env_remove("AP_MCP_CONNECTION")
+            .env_remove("AP_MCP_CAMERA")
+            .stdin(Stdio::null());
+        if from_the_environment {
+            command.env("AP_MCP_CAMERA", address);
+        } else {
+            command.args(["--camera", address]);
+        }
+        let output = command.output().unwrap();
+        assert!(!output.status.success());
+        assert!(output.stdout.is_empty());
+        let said = String::from_utf8_lossy(&output.stderr);
+        assert!(said.contains("--camera"), "{said}");
+        assert!(said.contains("invalid port number"), "{said}");
+        assert!(!said.contains("s3cret"), "{said}");
+    }
+}
+
+#[test]
+fn the_help_does_not_show_a_camera_password_from_the_environment() {
+    let output = Command::new(env!("CARGO_BIN_EXE_ap_mcp"))
+        .arg("--help")
+        .env(
+            "AP_MCP_CAMERA",
+            "rtsp://pilot:s3cret@192.168.144.25:8554/cam",
+        )
+        .output()
+        .unwrap();
+    assert!(output.status.success());
+    let help = String::from_utf8_lossy(&output.stdout);
+    assert!(help.contains("AP_MCP_CAMERA"), "{help}");
+    assert!(!help.contains("s3cret"), "{help}");
 }
