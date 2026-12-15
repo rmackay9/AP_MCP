@@ -167,3 +167,107 @@ fn decode_h264(decoder: &mut Decoder, data: &[u8]) -> Result<Option<Picture>, St
         rgb,
     }))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// 24 frames of 96 by 64 pixels from x264, with B-frames and a delimiter before each frame.
+    const B_FRAME_CLIP: &[u8] = include_bytes!("testdata/b_frames.h264");
+    const B_FRAME_CLIP_FRAMES: usize = 24;
+    const FRAMES_HELD_BACK: usize = 4;
+    /// A start code and the header of an access unit delimiter.
+    const DELIMITER: [u8; 5] = [0, 0, 0, 1, 9];
+
+    #[test]
+    fn a_stream_with_b_frames_is_decoded_with_only_the_last_frames_held_back() {
+        let starts: Vec<usize> = (0..B_FRAME_CLIP.len() - DELIMITER.len())
+            .filter(|at| B_FRAME_CLIP[*at..*at + DELIMITER.len()] == DELIMITER)
+            .collect();
+        assert_eq!(starts.len(), B_FRAME_CLIP_FRAMES);
+
+        let mut decoder = new_h264_decoder().unwrap();
+        let mut decoded = 0;
+        for (index, start) in starts.iter().enumerate() {
+            let end = starts.get(index + 1).copied().unwrap_or(B_FRAME_CLIP.len());
+            let picture = decode_h264(&mut decoder, &B_FRAME_CLIP[*start..end]).unwrap();
+            if let Some(picture) = picture {
+                assert_eq!((picture.width_px, picture.height_px), (96, 64));
+                decoded += 1;
+            }
+        }
+        assert!(
+            decoded >= B_FRAME_CLIP_FRAMES - FRAMES_HELD_BACK,
+            "{decoded} frames"
+        );
+    }
+
+    fn picture() -> Result<Picture, String> {
+        Ok(Picture {
+            width_px: 2,
+            height_px: 1,
+            rgb: vec![0; 6],
+        })
+    }
+
+    #[test]
+    fn a_connection_that_has_ended_publishes_nothing_more() {
+        let feed = Arc::new(Feed {
+            newest: watch::channel(None).0,
+            problem: watch::channel(None).0,
+        });
+        let sequence = || feed.newest.borrow().as_ref().map(|r| r.frame.sequence());
+        let now = Instant::now();
+
+        let old = Outlet::new(Arc::clone(&feed));
+        assert!(old.publish(picture(), now));
+        assert!(old.publish(Err("bad data".to_owned()), now));
+        assert_eq!(sequence(), Some(0));
+        let problem = feed.problem.borrow().clone().unwrap();
+        assert!(problem.contains("bad data"), "{problem}");
+
+        old.close();
+        let new = Outlet::new(Arc::clone(&feed));
+        assert!(new.publish(picture(), now));
+        assert_eq!(sequence(), Some(1));
+        assert_eq!(*feed.problem.borrow(), None);
+
+        assert!(!old.publish(picture(), now));
+        assert!(!old.publish(Err("late".to_owned()), now));
+        assert_eq!(sequence(), Some(1));
+        assert_eq!(*feed.problem.borrow(), None);
+    }
+    #[test]
+    fn nothing_is_published_once_a_connection_has_been_closed_by_another_thread() {
+        const ROUNDS: usize = 200;
+        for round in 0..ROUNDS {
+            let feed = Arc::new(Feed {
+                newest: watch::channel(None).0,
+                problem: watch::channel(None).0,
+            });
+            let outlet = Arc::new(Outlet::new(Arc::clone(&feed)));
+            let decoder_outlet = Arc::clone(&outlet);
+            let decoder =
+                std::thread::spawn(
+                    move || {
+                        while decoder_outlet.publish(picture(), Instant::now()) {}
+                    },
+                );
+            while feed.newest.borrow().is_none() {
+                std::thread::yield_now();
+            }
+            // A different wait each round, so the decoder is closed at every point of its work.
+            for _ in 0..round {
+                std::hint::spin_loop();
+            }
+            outlet.close();
+            let at_close = feed.newest.borrow().clone();
+            decoder.join().unwrap();
+            let at_end = feed.newest.borrow().clone();
+            assert_eq!(
+                at_end.map(|r| r.frame.sequence()),
+                at_close.map(|r| r.frame.sequence())
+            );
+        }
+    }
+}
