@@ -272,6 +272,26 @@ mod tests {
     }
 
     #[test]
+    fn a_camera_is_off_unless_its_address_is_given() {
+        let camera = |args: &[&str]| parse(args).unwrap().camera;
+        assert_eq!(camera(&[]), Ok(None));
+        assert_eq!(camera(&["--camera", ""]), Ok(None));
+        assert_eq!(camera(&["--camera", "  "]), Ok(None));
+        let Ok(Some(CameraSpec::Rtsp(address))) =
+            camera(&["--camera", "rtsp://pilot:word@10.0.0.2:8554/cam"])
+        else {
+            panic!("no RTSP camera");
+        };
+        assert_eq!(address.to_string(), "rtsp://10.0.0.2:8554/cam");
+        let error = camera(&["--camera", "udp://10.0.0.2:5600"]).unwrap_err();
+        assert!(error.contains("not a camera address"), "{error}");
+
+        let refused = parse(&["--camera", "rtsp://pilot:s3cret@host:bad/cam"]).unwrap();
+        assert!(refused.camera.is_err());
+        assert!(!format!("{refused:?}").contains("s3cret"), "{refused:?}");
+    }
+
+    #[test]
     fn the_connection_can_also_come_from_the_environment() {
         use clap::CommandFactory;
         let command = Cli::command();

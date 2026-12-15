@@ -64,3 +64,60 @@ impl fmt::Debug for RtspAddress {
         write!(f, "{}{login}", self.url)
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_address_gives_the_host_the_port_and_the_stream() {
+        let address: RtspAddress = "rtsp://192.168.144.25:8554/main.264".parse().unwrap();
+        assert_eq!(address.to_string(), "rtsp://192.168.144.25:8554/main.264");
+        assert!(address.login.is_none());
+        let address: RtspAddress = "rtsp://camera.local/live".parse().unwrap();
+        assert_eq!(address.url.port_or_known_default(), None);
+        assert_eq!(address.to_string(), "rtsp://camera.local/live");
+    }
+
+    #[test]
+    fn a_login_is_taken_out_of_the_address_and_never_shown() {
+        let address: RtspAddress = "rtsp://pilot:p%40ss%3Aword@10.0.0.2/cam".parse().unwrap();
+        assert_eq!(address.to_string(), "rtsp://10.0.0.2/cam");
+        assert_eq!(format!("{address:?}"), "rtsp://10.0.0.2/cam with a login");
+        let login = address.login.unwrap();
+        assert_eq!(
+            (login.username.as_str(), login.password.as_str()),
+            ("pilot", "p@ss:word")
+        );
+
+        let no_password: RtspAddress = "rtsp://pilot@10.0.0.2/cam".parse().unwrap();
+        assert_eq!(no_password.login.unwrap().password, "");
+        let no_username: RtspAddress = "rtsp://:word@10.0.0.2/cam".parse().unwrap();
+        assert_eq!(no_username.to_string(), "rtsp://10.0.0.2/cam");
+        assert_eq!(no_username.login.unwrap().password, "word");
+    }
+
+    #[test]
+    fn an_address_that_is_not_an_rtsp_camera_is_refused_with_an_example() {
+        for (text, reason) in [
+            ("192.168.1.10:8554", "not an RTSP address"),
+            ("http://192.168.1.10/video", "not an RTSP address"),
+            ("rtsp:///video", "has no host"),
+        ] {
+            let error = text.parse::<RtspAddress>().unwrap_err();
+            assert!(error.contains(reason), "{text}: {error}");
+            assert!(error.contains(EXAMPLE), "{error}");
+        }
+    }
+
+    #[test]
+    fn a_refused_address_does_not_show_its_password() {
+        for text in [
+            "rtsp://pilot:s3cret@host:bad/cam",
+            "http://pilot:s3cret@host/cam",
+        ] {
+            let error = text.parse::<RtspAddress>().unwrap_err();
+            assert!(!error.contains("s3cret"), "{error}");
+        }
+    }
+}

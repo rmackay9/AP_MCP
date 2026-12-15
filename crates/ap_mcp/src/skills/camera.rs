@@ -70,3 +70,85 @@ impl Skill for GetCameraImage {
         })
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Arc;
+    use std::time::Duration;
+
+    use ap_mcp_core::{
+        FAKE_CAMERA_HEIGHT_PX, FAKE_CAMERA_WIDTH_PX, FakeBackend, FakeCamera, FrameSource,
+        SkillContext, SkillError, SkillOutput,
+    };
+    use serde_json::json;
+
+    use crate::param_docs::{ParamDocs, tests::sample};
+    use crate::skills::builtin_registry;
+    use crate::skills::common::testing::readonly;
+
+    async fn look(
+        camera: Option<Arc<dyn FrameSource>>,
+        args: serde_json::Value,
+    ) -> Result<SkillOutput, SkillError> {
+        let ctx = SkillContext {
+            backend: Arc::new(FakeBackend::new()),
+            safety: readonly(),
+            motion_wait: Duration::ZERO,
+            camera,
+        };
+        builtin_registry(Arc::new(ParamDocs::fixed(sample())))
+            .unwrap()
+            .call("get_camera_image", &ctx, args)
+            .await
+    }
+
+    #[tokio::test]
+    async fn the_newest_frame_is_returned_as_one_picture_with_its_size() {
+        let camera: Arc<dyn FrameSource> = Arc::new(FakeCamera::new());
+        let out = look(Some(Arc::clone(&camera)), json!({})).await.unwrap();
+
+        assert_eq!(out.images.len(), 1);
+        let picture = &out.images[0];
+        assert_eq!(picture.mime_type, "image/jpeg");
+        let decoded = image::load_from_memory(&picture.data).unwrap();
+        assert_eq!(
+            (decoded.width(), decoded.height()),
+            (FAKE_CAMERA_WIDTH_PX, FAKE_CAMERA_HEIGHT_PX)
+        );
+        assert_eq!(
+            out.data,
+            json!({
+                "source": "fake",
+                "sequence": 0,
+                "width_px": 640,
+                "height_px": 480,
+                "frame_width_px": 640,
+                "frame_height_px": 480,
+                "mime_type": "image/jpeg",
+            })
+        );
+        assert!(
+            out.summary
+                .starts_with("A 640 by 480 pixel picture from the fake camera, frame 0."),
+            "{}",
+            out.summary
+        );
+
+        let again = look(Some(camera), json!({})).await.unwrap();
+        assert_eq!(again.data["sequence"], 1);
+    }
+
+    #[tokio::test]
+    async fn without_a_camera_the_tool_is_refused() {
+        let e = look(None, json!({})).await.unwrap_err();
+        assert!(matches!(e, SkillError::Refused { .. }), "{e:?}");
+        assert!(e.to_string().contains("has no camera"), "{e}");
+    }
+
+    #[tokio::test]
+    async fn it_takes_no_arguments() {
+        let camera: Arc<dyn FrameSource> = Arc::new(FakeCamera::new());
+        let e = look(Some(camera), json!({"zoom": 2})).await.unwrap_err();
+        assert!(matches!(e, SkillError::InvalidArgs { .. }), "{e:?}");
+    }
+}
