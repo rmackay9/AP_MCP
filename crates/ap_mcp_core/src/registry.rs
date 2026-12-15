@@ -99,7 +99,7 @@ impl SkillRegistry {
             .collect()
     }
 
-    /// Runs a skill by name, after checking the profile, the backend's capabilities,
+    /// Runs a skill by name, after checking the profile, what the backend and server can do,
     /// the simulator rule and the arguments.
     pub async fn call(
         &self,
@@ -116,7 +116,14 @@ impl SkillRegistry {
         if !profile.allows(info) {
             return Err(SkillError::NotInProfile(name.to_owned(), profile));
         }
-        if !ctx.backend.capabilities().contains(&info.capability) {
+        if !ctx.capabilities().contains(&info.capability) {
+            // A camera belongs to the server, so the backend is not what is lacking.
+            if info.capability == Capability::Camera {
+                return Err(SkillError::Refused {
+                    tool: name.to_owned(),
+                    reason: "the server has no camera".to_owned(),
+                });
+            }
             return Err(BackendError::Unsupported {
                 backend: ctx.backend.name(),
                 what: info.name,
@@ -188,6 +195,7 @@ mod tests {
             Ok(SkillOutput {
                 summary: args.text,
                 data: Value::Null,
+                images: Vec::new(),
             })
         }
     }
@@ -200,6 +208,7 @@ mod tests {
     struct Fixed {
         name: &'static str,
         class: SafetyClass,
+        capability: Capability,
         reply: &'static str,
     }
 
@@ -212,7 +221,7 @@ mod tests {
                 name: self.name,
                 description: "Gives a fixed reply.",
                 class: self.class,
-                capability: Capability::VehicleState,
+                capability: self.capability,
             }
         }
 
@@ -220,6 +229,7 @@ mod tests {
             Ok(SkillOutput {
                 summary: self.reply.to_owned(),
                 data: Value::Null,
+                images: Vec::new(),
             })
         }
     }
@@ -228,13 +238,22 @@ mod tests {
     const ARM: Fixed = Fixed {
         name: "arm",
         class: SafetyClass::Actuate,
+        capability: Capability::VehicleState,
         reply: "armed",
     };
 
     const PING: Fixed = Fixed {
         name: "ping",
         class: SafetyClass::Read,
+        capability: Capability::VehicleState,
         reply: "pong",
+    };
+
+    const LOOK: Fixed = Fixed {
+        name: "look",
+        class: SafetyClass::Read,
+        capability: Capability::Camera,
+        reply: "seen",
     };
 
     fn reg() -> SkillRegistry {
@@ -264,8 +283,35 @@ mod tests {
             backend: Arc::new(backend),
             safety,
             motion_wait: std::time::Duration::ZERO,
+            camera: None,
         };
         registry.call(name, &ctx, args).await
+    }
+
+    #[tokio::test]
+    async fn a_camera_skill_is_offered_and_run_only_when_the_server_has_a_camera() {
+        let mut registry = reg();
+        registry.register(LOOK).unwrap();
+        let mut ctx = SkillContext {
+            backend: Arc::new(FakeBackend::new()),
+            safety: Safety::default(),
+            motion_wait: std::time::Duration::ZERO,
+            camera: None,
+        };
+        let offered = |ctx: &SkillContext| {
+            let tools = registry.tools(ctx.safety.profile, &ctx.capabilities());
+            tools.iter().any(|tool| tool.info.name == "look")
+        };
+
+        assert!(!offered(&ctx));
+        let e = registry.call("look", &ctx, json!({})).await.unwrap_err();
+        assert!(matches!(e, SkillError::Refused { .. }), "{e:?}");
+        assert!(e.to_string().contains("has no camera"), "{e}");
+
+        ctx.camera = Some(Arc::new(crate::FakeCamera::new()));
+        assert!(offered(&ctx));
+        let out = registry.call("look", &ctx, json!({})).await.unwrap();
+        assert_eq!(out.summary, "seen");
     }
 
     fn simulators_only() -> Safety {

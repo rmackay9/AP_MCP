@@ -7,8 +7,8 @@ use crate::{
     VehicleSummary,
 };
 
-/// Something a backend is able to do. Skills that need a capability the
-/// backend lacks are not offered to the host.
+/// Something a backend, or the server around it, is able to do. Skills that
+/// need a capability that is missing are not offered to the host.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Capability {
     /// Can report vehicle state.
@@ -25,6 +25,8 @@ pub enum Capability {
     Command,
     /// Can read and write missions.
     Mission,
+    /// Has a camera to take frames from. The server adds this, not a backend.
+    Camera,
 }
 
 /// Which vehicle a request is for: a MAVLink system ID, or `None` for "the

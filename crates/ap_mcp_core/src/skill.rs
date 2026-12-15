@@ -7,7 +7,7 @@ use async_trait::async_trait;
 use schemars::JsonSchema;
 use serde::de::DeserializeOwned;
 
-use crate::{Capability, Safety, SkillError, VehicleBackend};
+use crate::{Capability, FrameSource, Safety, SkillError, VehicleBackend};
 
 /// How much a skill can change, which decides the profiles that offer it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -43,7 +43,7 @@ pub struct SkillInfo {
     pub description: &'static str,
     /// How much the skill can change.
     pub class: SafetyClass,
-    /// What the backend must support for the skill to work.
+    /// What the backend or the server must be able to do for the skill to work.
     pub capability: Capability,
 }
 
@@ -57,6 +57,28 @@ pub struct SkillContext {
     /// How long a tool waits for a movement to finish before it returns
     /// what has happened so far.
     pub motion_wait: Duration,
+    /// The camera, when the server was started with one.
+    pub camera: Option<Arc<dyn FrameSource>>,
+}
+
+impl SkillContext {
+    /// What the backend can do, and what the server's own devices add to it.
+    pub fn capabilities(&self) -> Vec<Capability> {
+        let mut capabilities = self.backend.capabilities().to_vec();
+        if self.camera.is_some() {
+            capabilities.push(Capability::Camera);
+        }
+        capabilities
+    }
+}
+
+/// A picture a skill returns for the model to look at, already encoded.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Image {
+    /// Its MIME type, such as `image/jpeg`.
+    pub mime_type: &'static str,
+    /// The encoded file, as it would be saved to disk.
+    pub data: Vec<u8>,
 }
 
 /// What a skill returns.
@@ -66,6 +88,8 @@ pub struct SkillOutput {
     pub summary: String,
     /// The same result as structured data.
     pub data: serde_json::Value,
+    /// Pictures that are part of the result. Most skills have none.
+    pub images: Vec<Image>,
 }
 
 /// One operation offered to the host as a tool. Its input schema is generated
