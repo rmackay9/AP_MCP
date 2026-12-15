@@ -155,6 +155,7 @@ impl Skill for GetMission {
                 steps => format!("The mission has {steps} item(s) after home"),
             },
             data: json!({ "items": items.iter().map(item_json).collect::<Vec<_>>() }),
+            images: Vec::new(),
         })
     }
 }
@@ -354,6 +355,7 @@ impl Skill for SetMission {
                 stored.len().saturating_sub(1)
             ),
             data: json!({ "items": stored.iter().map(item_json).collect::<Vec<_>>() }),
+            images: Vec::new(),
         })
     }
 }
@@ -384,6 +386,7 @@ impl Skill for ClearMission {
         Ok(SkillOutput {
             summary: "Mission cleared".to_owned(),
             data: json!({ "cleared": true }),
+            images: Vec::new(),
         })
     }
 }
@@ -431,6 +434,7 @@ impl Skill for SetCurrentMissionItem {
         Ok(SkillOutput {
             summary: format!("The mission will continue from item {}", args.seq),
             data: json!({ "seq": args.seq }),
+            images: Vec::new(),
         })
     }
 }

@@ -9,7 +9,11 @@ use ap_mcp_mavlink::{
 };
 use clap::{Parser, ValueEnum};
 
+use crate::camera::CameraSpec;
 use crate::param_docs::DocSource;
+
+/// The camera asked for, if any, or why its address cannot be used.
+pub type CameraChoice = Result<Option<CameraSpec>, String>;
 
 const DEFAULT_MOTION_WAIT_S: f32 = 30.0;
 
@@ -83,6 +87,18 @@ pub struct Cli {
     /// nothing to search and set_parameter does not check ranges.
     #[arg(long)]
     pub no_param_docs: bool,
+
+    /// RTSP address of a camera, e.g. rtsp://192.168.144.25:8554/main.264 or
+    /// rtsp://user:password@host:port/path. H.264 video is read. No camera unless set.
+    #[arg(
+        long,
+        env = "AP_MCP_CAMERA",
+        default_value = "",
+        hide_default_value = true,
+        hide_env_values = true,
+        value_parser = parse_camera
+    )]
+    pub camera: CameraChoice,
 
     /// Log level written to stderr: error, warn, info, debug, trace
     #[arg(long, default_value = "info")]
@@ -167,6 +183,16 @@ impl From<RoleArg> for Role {
             RoleArg::Gcs => Role::Gcs,
         }
     }
+}
+
+/// Never fails: clap repeats a value it refuses, and this one may hold a password.
+fn parse_camera(text: &str) -> Result<CameraChoice, std::convert::Infallible> {
+    let address = text.trim();
+    Ok(if address.is_empty() {
+        Ok(None)
+    } else {
+        address.parse().map(Some)
+    })
 }
 
 fn parse_connection(text: &str) -> Result<String, String> {

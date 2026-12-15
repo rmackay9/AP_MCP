@@ -6,6 +6,8 @@ use ap_mcp_core::{
     Profile, Safety, SafetyClass, SkillContext, SkillError, SkillOutput, SkillRegistry,
     ToolDescriptor,
 };
+use base64::Engine;
+use base64::engine::general_purpose::STANDARD as BASE64;
 use rmcp::model::{
     CallToolRequestParams, CallToolResponse, CallToolResult, ContentBlock, GetPromptRequestParams,
     GetPromptResponse, GetPromptResult, Implementation, ListPromptsResult, ListToolsResult,
@@ -128,13 +130,22 @@ fn success_result(output: SkillOutput) -> CallToolResult {
     data.entry(SUMMARY_FIELD)
         .or_insert_with(|| Value::String(output.summary.clone()));
     let data = Value::Object(data);
-    let content = vec![
+    let mut content = vec![
         ContentBlock::text(output.summary),
         ContentBlock::text(data.to_string()),
     ];
-    let mut result = CallToolResult::success(content);
-    result.structured_content = Some(data);
-    result
+    if output.images.is_empty() {
+        let mut result = CallToolResult::success(content);
+        result.structured_content = Some(data);
+        return result;
+    }
+    // Structured content cannot hold a picture, and a host given it may show nothing else.
+    let images = output
+        .images
+        .iter()
+        .map(|image| ContentBlock::image(BASE64.encode(&image.data), image.mime_type));
+    content.extend(images);
+    CallToolResult::success(content)
 }
 
 impl ApMcpServer {
@@ -142,7 +153,7 @@ impl ApMcpServer {
     fn direct_commands(&self) -> impl Iterator<Item = &'static DirectCommand> {
         let offered = self
             .registry
-            .tools(self.ctx.safety.profile, self.ctx.backend.capabilities());
+            .tools(self.ctx.safety.profile, &self.ctx.capabilities());
         DIRECT_COMMANDS
             .iter()
             .filter(move |command| offered.iter().any(|tool| tool.info.name == command.tool))
@@ -167,7 +178,7 @@ impl ServerHandler for ApMcpServer {
     ) -> Result<ListToolsResult, McpError> {
         let tools = self
             .registry
-            .tools(self.ctx.safety.profile, self.ctx.backend.capabilities())
+            .tools(self.ctx.safety.profile, &self.ctx.capabilities())
             .into_iter()
             .map(to_tool)
             .collect();
