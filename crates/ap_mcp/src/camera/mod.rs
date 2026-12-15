@@ -39,3 +39,35 @@ impl CameraSpec {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_kind_of_camera_is_picked_by_the_scheme_of_its_address() {
+        let camera: CameraSpec = "RTSP://10.0.0.2:8554/cam".parse().unwrap();
+        assert!(matches!(camera, CameraSpec::Rtsp(_)));
+        for text in [
+            "",
+            "192.168.1.10:8554",
+            "http://192.168.1.10/video",
+            "rtsps://10.0.0.2/cam",
+        ] {
+            let error = text.parse::<CameraSpec>().unwrap_err();
+            assert!(error.contains("not a camera address"), "{text}: {error}");
+            assert!(
+                error.contains("rtsp://192.168.144.25:8554/main.264"),
+                "{error}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_refused_address_does_not_show_its_password() {
+        let error = "http://pilot:s3cret@host/cam"
+            .parse::<CameraSpec>()
+            .unwrap_err();
+        assert!(!error.contains("s3cret"), "{error}");
+    }
+}

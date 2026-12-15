@@ -277,3 +277,19 @@ async fn pass_frames(address: &RtspAddress, mut playing: Demuxed, feed: &Arc<Fee
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_wait_to_connect_again_grows_until_a_stream_has_played_steadily() {
+        let seconds = Duration::from_secs;
+        let failed_at_once = Duration::ZERO;
+        assert_eq!(next_wait(None, failed_at_once), seconds(1));
+        assert_eq!(next_wait(Some(seconds(1)), failed_at_once), seconds(2));
+        assert_eq!(next_wait(Some(seconds(8)), failed_at_once), seconds(10));
+        assert_eq!(next_wait(Some(seconds(10)), seconds(9)), seconds(10));
+        assert_eq!(next_wait(Some(seconds(10)), seconds(10)), seconds(1));
+    }
+}
