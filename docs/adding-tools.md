@@ -51,17 +51,21 @@ are never marked destructive, so stopping or landing is never held up by a quest
 ## Example 1: a tool built from existing pieces
 
 `arm_and_takeoff` switches a Copter to GUIDED, arms it and climbs. The backend already has
-`set_mode`, `set_armed` and `takeoff`, and [`skills/flight.rs`](../crates/ap_mcp/src/skills/flight.rs)
-already has helpers that call them and wait for the vehicle:
+`set_mode`, `set_armed` and `takeoff`, and helpers that call them and wait for the vehicle are
+already in two files:
 
-| Helper | What it does |
-|---|---|
-| `change_mode` | Sets a mode and waits until the vehicle reports it |
-| `arm` | Arms and waits until the vehicle reports it |
-| `climb` | Starts a take-off and waits until the height is reached |
-| `require_copter`, `require_live` | Refuse when the vehicle is not a Copter or its link is stale |
-| `refused` | Builds the error for a request the tool will not carry out |
-| `outcome` | Writes the result: a headline plus the state measured afterwards |
+- [`skills/flight.rs`](../crates/ap_mcp/src/skills/flight.rs): helpers private to that file.
+- [`skills/common.rs`](../crates/ap_mcp/src/skills/common.rs): helpers any skill module can use.
+
+| Helper | Where | What it does |
+|---|---|---|
+| `change_mode` | `flight.rs` | Sets a mode and waits until the vehicle reports it |
+| `arm` | `flight.rs` | Arms and waits until the vehicle reports it |
+| `climb` | `flight.rs` | Starts a take-off and waits until the height is reached |
+| `require_copter` | `flight.rs` | Refuses when the vehicle is not a Copter |
+| `require_live` | `common.rs` | Refuses when the vehicle's link is stale |
+| `refused` | `common.rs` | Builds the error for a request the tool will not carry out |
+| `outcome` | `common.rs` | Writes the result: a headline plus the state measured afterwards |
 
 So the tool is only a skill that puts them together. No backend change is needed.
 
@@ -146,8 +150,10 @@ registry.register(ArmAndTakeoff)?;
 
 ### Step 3: test it
 
-Skills are tested against `FakeBackend`, which records every call it receives. `fly` calls a
-tool in the flight profile with every optional restriction switched on:
+Skills are tested against `FakeBackend`. Its `actions()` lists, in order, every call that changed
+something, such as `set_mode` or `takeoff`. Calls that only read, such as `state` or
+`get_parameter`, are not recorded, so a test of a `Read` tool checks what the tool returned
+instead. `fly` calls a tool in the flight profile with every optional restriction switched on:
 
 ```rust
 #[tokio::test]
@@ -193,21 +199,29 @@ has no method for it yet, so all three layers change.
 ### Step 1: add the method to the backend trait
 
 In [`crates/ap_mcp_core/src/backend.rs`](../crates/ap_mcp_core/src/backend.rs), add a method to
-`VehicleBackend`. Keep it about what to do, not how: no MAVLink types here.
+the `VehicleBackend` trait. Keep it about what to do, not how: no MAVLink types here.
 
 ```rust
 /// Restarts the autopilot. The vehicle may drop off the link while it starts again.
 async fn reboot(&self, vehicle: VehicleSelector) -> Result<(), BackendError>;
 ```
 
-If the tool needs something no existing `Capability` covers, add a variant to `Capability` as
-well. A reboot is a command, so `Capability::Command` is enough.
+If the tool needs something no existing `Capability` covers, add a variant to `Capability` in
+the same file. A tool is only offered when the backend lists its capability, so also add the
+variant to:
+
+- `CAPABILITIES` in [`crates/ap_mcp_mavlink/src/backend.rs`](../crates/ap_mcp_mavlink/src/backend.rs).
+- `FakeBackend::new` in [`crates/ap_mcp_core/src/fake.rs`](../crates/ap_mcp_core/src/fake.rs).
+- `ALL` in the tests of [`crates/ap_mcp/src/skills/mod.rs`](../crates/ap_mcp/src/skills/mod.rs).
+
+A reboot is a command, so `Capability::Command` is enough here.
 
 ### Step 2: implement it in the fake backend
 
 Every backend must implement the new method, and that includes `FakeBackend` in
-[`crates/ap_mcp_core/src/fake.rs`](../crates/ap_mcp_core/src/fake.rs). Record the call so tests
-can check it was made:
+[`crates/ap_mcp_core/src/fake.rs`](../crates/ap_mcp_core/src/fake.rs). Add it to the
+`impl VehicleBackend for FakeBackend` block. A reboot changes the vehicle, so record it in
+`actions` for tests to check:
 
 ```rust
 async fn reboot(&self, vehicle: VehicleSelector) -> Result<(), BackendError> {
@@ -221,34 +235,40 @@ async fn reboot(&self, vehicle: VehicleSelector) -> Result<(), BackendError> {
 In [`crates/ap_mcp_mavlink/src/command.rs`](../crates/ap_mcp_mavlink/src/command.rs),
 `Target::command` sends a `COMMAND_LONG`, waits for its `COMMAND_ACK` and turns a refusal into
 an error that carries what the vehicle said. Use it, and name the parameter value with a
-constant:
+constant. Put the constant at the top of `command.rs`, with the other constants:
 
 ```rust
 /// `MAV_CMD_PREFLIGHT_REBOOT_SHUTDOWN` param 1: reboot the autopilot.
 const REBOOT_AUTOPILOT: f32 = 1.0;
+```
 
-impl Target {
-    /// Restarts the autopilot with `MAV_CMD_PREFLIGHT_REBOOT_SHUTDOWN`.
-    pub(crate) async fn reboot(&self) -> Result<(), BackendError> {
-        let params = [REBOOT_AUTOPILOT, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0];
-        // Sent once: a repeat could reach the vehicle after it has restarted.
-        self.command(
-            "rebooting",
-            ap::MavCmd::MAV_CMD_PREFLIGHT_REBOOT_SHUTDOWN,
-            params,
-            Repeat::Never,
-        )
-        .await
-    }
+Put the method inside the existing `impl Target` block in the same file:
+
+```rust
+/// Restarts the autopilot with `MAV_CMD_PREFLIGHT_REBOOT_SHUTDOWN`.
+pub(crate) async fn reboot(&self) -> Result<(), BackendError> {
+    let params = [REBOOT_AUTOPILOT, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0];
+    // Sent once: a repeat could reach the vehicle after it has restarted.
+    self.command(
+        "rebooting",
+        ap::MavCmd::MAV_CMD_PREFLIGHT_REBOOT_SHUTDOWN,
+        params,
+        Repeat::Never,
+    )
+    .await
 }
 ```
+
+Do not add them at the end of the file: that is after the `tests` module, and clippy refuses
+items there (`items_after_test_module`).
 
 `Repeat` says whether the command may be sent again when no acknowledgement arrives. Use
 `Repeat::Harmless` when doing it twice changes nothing, such as arming or a mode change, and
 `Repeat::Never` when it would act twice.
 
 Then implement the trait method in
-[`crates/ap_mcp_mavlink/src/backend.rs`](../crates/ap_mcp_mavlink/src/backend.rs). Use
+[`crates/ap_mcp_mavlink/src/backend.rs`](../crates/ap_mcp_mavlink/src/backend.rs), in the
+`impl VehicleBackend for MavlinkBackend` block. Use
 `resolve_for_change` for anything that changes the vehicle: it refuses real hardware when the
 server runs with `--simulators-only`. Use `resolve` only for reads.
 
@@ -261,7 +281,9 @@ async fn reboot(&self, vehicle: VehicleSelector) -> Result<(), BackendError> {
 ### Step 4: write the skill
 
 Put the skill in the module under `crates/ap_mcp/src/skills/` that fits it, next to similar
-tools. It refuses while armed, because a restart in flight would drop the vehicle:
+tools, and above that module's `tests` module. A reboot commands the vehicle, so it goes in
+[`skills/flight.rs`](../crates/ap_mcp/src/skills/flight.rs). It refuses while armed, because a
+restart in flight would drop the vehicle:
 
 ```rust
 unit_skill! {
@@ -310,7 +332,8 @@ Then register it as in [example 1, step 2](#step-2-register-it).
 
 ### Step 5: test it
 
-Unit tests next to the skill, against `FakeBackend`:
+Add unit tests to the `tests` module at the end of `flight.rs`, which already has the `fly`,
+`hovering` and `refusal` helpers. They run against `FakeBackend`:
 
 ```rust
 #[tokio::test]
@@ -318,7 +341,11 @@ async fn reboot_is_sent_to_a_disarmed_vehicle() {
     let b = FakeBackend::new();
     let out = fly(&b, "reboot", json!({})).await.unwrap();
     assert_eq!(b.actions(), vec!["reboot"]);
-    assert!(out.summary.starts_with("Reboot accepted"), "{}", out.summary);
+    assert!(
+        out.summary.starts_with("Reboot accepted"),
+        "{}",
+        out.summary
+    );
 }
 
 #[tokio::test]
@@ -334,8 +361,30 @@ Update the tool counts and the README as in
 [example 1, step 4](#step-4-update-the-counts-and-the-readme).
 
 For a new MAVLink command, also add a test in
-[`crates/ap_mcp/tests/sitl.rs`](../crates/ap_mcp/tests/sitl.rs). It runs against ArduCopter
-SITL and shows the real vehicle accepts the command:
+[`crates/ap_mcp_mavlink/tests/loopback.rs`](../crates/ap_mcp_mavlink/tests/loopback.rs). It runs
+the backend against a pretend vehicle over UDP and checks the exact command that was sent. It runs
+with a plain `cargo test`, which skips the SITL tests:
+
+```rust
+#[tokio::test(flavor = "multi_thread")]
+async fn a_reboot_asks_the_autopilot_to_restart() {
+    let port = free_udp_port();
+    let (backend, vehicle) = connected(options(port), port, SIMULATOR).await;
+    backend.reboot(None).await.unwrap();
+    let sent: Vec<(ap::MavCmd, f32)> = vehicle
+        .commands()
+        .iter()
+        .map(|c| (c.command, c.param1))
+        .collect();
+    assert_eq!(
+        sent,
+        vec![(ap::MavCmd::MAV_CMD_PREFLIGHT_REBOOT_SHUTDOWN, 1.0)]
+    );
+}
+```
+
+Then add a test in [`crates/ap_mcp/tests/sitl.rs`](../crates/ap_mcp/tests/sitl.rs). It runs
+against ArduCopter SITL and shows the real vehicle accepts the command:
 
 ```rust
 #[tokio::test(flavor = "multi_thread")]
@@ -346,14 +395,17 @@ async fn a_disarmed_copter_accepts_a_reboot() {
     state_where(&client, "attitude", BOOT, |s| !s["attitude"].is_null()).await;
     let result = call(&client, "reboot", json!({})).await;
     assert_ne!(result.is_error, Some(true), "{}", text(&result));
-    assert!(text(&result).starts_with("Reboot accepted"), "{}", text(&result));
+    assert!(
+        text(&result).starts_with("Reboot accepted"),
+        "{}",
+        text(&result)
+    );
 }
 ```
 
 `connect` gives the read-only profile, so use `connect_with(..., flight())` for a tool that
-changes the vehicle. SITL restarts in well under a second, so the link does not go stale and
-cannot be used to tell that the restart happened; the vehicle's log in
-`target/tmp/sitl/reboot/arducopter.log` shows `Starting sketch 'ArduCopter'` a second time.
+changes the vehicle. The test checks that the vehicle accepted the command, not that it
+restarted: SITL is stopped as soon as the test ends.
 
 ## Writing the description
 
@@ -376,7 +428,11 @@ reader:
 - [ ] Limits and refusals are checked before anything is sent.
 - [ ] The result reports what the vehicle did, not what was asked.
 - [ ] A new backend method is implemented in both `MavlinkBackend` and `FakeBackend`.
-- [ ] Unit tests cover success and refusal; a new MAVLink command has a SITL test.
+- [ ] A new `Capability` is also listed in `CAPABILITIES`, `FakeBackend::new` and the `ALL` of
+      the `skills/mod.rs` tests.
+- [ ] New code sits above the file's `tests` module, not at the end of the file.
+- [ ] Unit tests cover success and refusal; a new MAVLink command has a loopback test and a SITL
+      test.
 - [ ] The tool counts in `skills/mod.rs`, `tests/mcp_stdio.rs` and the README are updated, and
       the README table lists the tool.
 - [ ] The checks in the README's [Development](../README.md#development) section pass.
