@@ -235,6 +235,7 @@ async fn connect_with(
         backend,
         safety,
         motion_wait: MOTION_WAIT,
+        camera: None,
     };
     let docs = Arc::new(ParamDocs::new(DocSource::Off));
     let server = ApMcpServer::new(builtin_registry(docs).unwrap(), ctx);

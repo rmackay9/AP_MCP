@@ -319,6 +319,7 @@ impl Skill for Reboot {
                 for a few seconds"
                 .to_owned(),
             data: serde_json::json!({ "rebooting": true }),
+            images: Vec::new(),
         })
     }
 }
